@@ -9,6 +9,7 @@ const nextConfig = {
     // Important: return the modified config
     config.module.rules.push({
       test: /\.mjs$/,
+      exclude: /node_modules\/@mediapipe\/tasks-vision/,
       enforce: 'pre',
       use: ['source-map-loader'],
     });

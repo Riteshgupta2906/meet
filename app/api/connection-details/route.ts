@@ -3,6 +3,7 @@ import { getLiveKitURL } from '@/lib/getLiveKitURL';
 import { ConnectionDetails } from '@/lib/types';
 import { AccessToken, AccessTokenOptions, VideoGrant } from 'livekit-server-sdk';
 import { NextRequest, NextResponse } from 'next/server';
+import { publishInterviewStart } from '@/lib/queue'; // Changed import
 
 const API_KEY = process.env.LIVEKIT_API_KEY;
 const API_SECRET = process.env.LIVEKIT_API_SECRET;
@@ -17,11 +18,14 @@ export async function GET(request: NextRequest) {
     const participantName = request.nextUrl.searchParams.get('participantName');
     const metadata = request.nextUrl.searchParams.get('metadata') ?? '';
     const region = request.nextUrl.searchParams.get('region');
+
     if (!LIVEKIT_URL) {
       throw new Error('LIVEKIT_URL is not defined');
     }
+
     const livekitServerUrl = region ? getLiveKitURL(LIVEKIT_URL, region) : LIVEKIT_URL;
     let randomParticipantPostfix = request.cookies.get(COOKIE_KEY)?.value;
+
     if (livekitServerUrl === undefined) {
       throw new Error('Invalid region');
     }
@@ -29,6 +33,7 @@ export async function GET(request: NextRequest) {
     if (typeof roomName !== 'string') {
       return new NextResponse('Missing required query parameter: roomName', { status: 400 });
     }
+
     if (participantName === null) {
       return new NextResponse('Missing required query parameter: participantName', { status: 400 });
     }
@@ -37,6 +42,7 @@ export async function GET(request: NextRequest) {
     if (!randomParticipantPostfix) {
       randomParticipantPostfix = randomString(4);
     }
+
     const participantToken = await createParticipantToken(
       {
         identity: `${participantName}__${randomParticipantPostfix}`,
@@ -45,6 +51,15 @@ export async function GET(request: NextRequest) {
       },
       roomName,
     );
+    console.log('participantToken', participantToken);
+
+    // Publish to Redis instead of adding to Bull queue
+    // try {
+    //   await publishInterviewStart(roomName);
+    //   console.log(`Published interview start for session ${roomName}`);
+    // } catch (err) {
+    //   console.error('Failed to publish to Redis', err);
+    // }
 
     // Return connection details
     const data: ConnectionDetails = {
@@ -52,7 +67,9 @@ export async function GET(request: NextRequest) {
       roomName: roomName,
       participantToken: participantToken,
       participantName: participantName,
+      sessionId: roomName,
     };
+
     return new NextResponse(JSON.stringify(data), {
       headers: {
         'Content-Type': 'application/json',
@@ -81,9 +98,9 @@ function createParticipantToken(userInfo: AccessTokenOptions, roomName: string) 
 }
 
 function getCookieExpirationTime(): string {
-  var now = new Date();
-  var time = now.getTime();
-  var expireTime = time + 60 * 120 * 1000;
+  const now = new Date();
+  const time = now.getTime();
+  const expireTime = time + 60 * 120 * 1000;
   now.setTime(expireTime);
   return now.toUTCString();
 }

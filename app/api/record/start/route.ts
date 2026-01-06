@@ -1,4 +1,4 @@
-import { EgressClient, EncodedFileOutput, S3Upload } from 'livekit-server-sdk';
+import { AzureBlobUpload, EgressClient, EncodedFileOutput } from 'livekit-server-sdk';
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function GET(req: NextRequest) {
@@ -20,19 +20,18 @@ export async function GET(req: NextRequest) {
       LIVEKIT_API_KEY,
       LIVEKIT_API_SECRET,
       LIVEKIT_URL,
-      S3_KEY_ID,
-      S3_KEY_SECRET,
-      S3_BUCKET,
-      S3_ENDPOINT,
-      S3_REGION,
+      AZURE_ACCOUNT_NAME,
+      AZURE_ACCOUNT_KEY,
+      AZURE_CONTAINER_NAME,
     } = process.env;
 
     const hostURL = new URL(LIVEKIT_URL!);
     hostURL.protocol = 'https:';
 
     const egressClient = new EgressClient(hostURL.origin, LIVEKIT_API_KEY, LIVEKIT_API_SECRET);
-
+   console.log('egressClient', egressClient); 
     const existingEgresses = await egressClient.listEgress({ roomName });
+    console.log('existingEgresses', existingEgresses);  
     if (existingEgresses.length > 0 && existingEgresses.some((e) => e.status < 2)) {
       return new NextResponse('Meeting is already being recorded', { status: 409 });
     }
@@ -40,16 +39,15 @@ export async function GET(req: NextRequest) {
     const fileOutput = new EncodedFileOutput({
       filepath: `${new Date(Date.now()).toISOString()}-${roomName}.mp4`,
       output: {
-        case: 's3',
-        value: new S3Upload({
-          endpoint: S3_ENDPOINT,
-          accessKey: S3_KEY_ID,
-          secret: S3_KEY_SECRET,
-          region: S3_REGION,
-          bucket: S3_BUCKET,
+        case: 'azure',
+        value: new AzureBlobUpload({
+          accountName: AZURE_ACCOUNT_NAME,
+          accountKey: AZURE_ACCOUNT_KEY,
+          containerName: AZURE_CONTAINER_NAME,
         }),
       },
     });
+    console.log('fileOutput', fileOutput);    
 
     await egressClient.startRoomCompositeEgress(
       roomName,
@@ -63,6 +61,7 @@ export async function GET(req: NextRequest) {
 
     return new NextResponse(null, { status: 200 });
   } catch (error) {
+    console.error('Error starting web egress:', error); 
     if (error instanceof Error) {
       return new NextResponse(error.message, { status: 500 });
     }
